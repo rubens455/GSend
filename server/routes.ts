@@ -4,6 +4,8 @@ import { campaignScheduler } from "./services/scheduler";
 import { sendSMS, formatPhoneNumber, isValidPhoneNumber, extractMergeTags } from "./services/twilio";
 import { createShortLink } from "./services/shortio";
 import { createShopifyService, formatShopifyPhoneNumber } from "./services/shopify";
+import { sendComplianceRequest } from "./services/compliance";
+
 import { 
   insertContactSchema, insertTemplateSchema, insertCampaignSchema, 
   insertShortLinkSchema, insertOptInRequestSchema
@@ -57,9 +59,29 @@ export function registerApiRoutes(router: Router, storage: IStorage) {
       }
 
       const contact = await storage.createContact(data);
+      
+      // Send compliance request SMS
+      try {
+        await sendComplianceRequest({
+          id: contact.id,
+          phoneNumber: contact.phoneNumber,
+          firstName: contact.firstName,
+          lastName: contact.lastName,
+        });
+        console.log(`Compliance SMS sent to ${contact.phoneNumber}`);
+      } catch (complianceError: any) {
+        console.error(`Failed to send compliance SMS to ${contact.phoneNumber}:`, complianceError);
+        // Don't fail the contact creation if compliance SMS fails
+      }
+      
       res.json(contact);
     } catch (error: any) {
-      res.status(400).json({ error: error.message });
+      // Check if it's a duplicate phone number error
+      if (error.code === '23505' && error.constraint_name === 'unique_phone_per_user') {
+        res.status(409).json({ error: "Contact with this phone number already exists" });
+      } else {
+        res.status(400).json({ error: error.message });
+      }
     }
   });
 
@@ -95,24 +117,46 @@ export function registerApiRoutes(router: Router, storage: IStorage) {
             continue;
           }
 
-          await storage.createContact({
-            userId,
-            firstName: contactData.firstName || contactData.first_name || '',
-            lastName: contactData.lastName || contactData.last_name || '',
-            phoneNumber,
-            email: contactData.email || null,
-            tags: contactData.tags ? contactData.tags.split(',').map((t: string) => t.trim()) : [],
-            isOptedIn: false, // Require explicit opt-in
-            optInSource: 'csv_upload',
-            isUnsubscribed: false,
-            customFields: contactData.customFields || null,
-          });
+          // Create contact
+          try {
+            const newContact = await storage.createContact({
+              userId,
+              firstName: contactData.firstName || contactData.first_name || '',
+              lastName: contactData.lastName || contactData.last_name || '',
+              phoneNumber,
+              email: contactData.email || null,
+              tags: contactData.tags ? contactData.tags.split(',').map((t: string) => t.trim()) : [],
+              isOptedIn: false, // Require explicit opt-in
+              optInSource: 'csv_upload',
+              isUnsubscribed: false,
+              customFields: contactData.customFields || null,
+            });
 
-          results.imported++;
-        } catch (error: any) {
-          results.errors.push(`Error importing contact: ${error.message}`);
-          results.skipped++;
-        }
+            // Send compliance request SMS
+            try {
+              await sendComplianceRequest({
+                id: newContact.id,
+                phoneNumber: newContact.phoneNumber,
+                firstName: newContact.firstName,
+                lastName: newContact.lastName,
+              });
+              console.log(`Compliance SMS sent to ${newContact.phoneNumber}`);
+            } catch (complianceError: any) {
+              console.error(`Failed to send compliance SMS to ${newContact.phoneNumber}:`, complianceError);
+              // Don't fail the contact creation if compliance SMS fails
+            }
+
+            results.imported++;
+          } catch (error: any) {
+            // Check if it's a duplicate phone number error
+            if (error.code === '23505' && error.constraint_name === 'unique_phone_per_user') {
+              results.errors.push(`Contact with phone number ${phoneNumber} already exists`);
+              results.skipped++;
+            } else {
+              results.errors.push(`Error importing contact: ${error.message}`);
+              results.skipped++;
+            }
+          }
       }
 
       res.json(results);
