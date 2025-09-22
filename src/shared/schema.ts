@@ -59,7 +59,7 @@ export const campaigns = pgTable("campaigns", {
 
 export const messages = pgTable("messages", {
   id: serial("id").primaryKey(),
-  campaignId: integer("campaign_id").notNull(),
+  campaignId: integer("campaign_id"), // Made nullable to match Supabase
   contactId: integer("contact_id").notNull(),
   phoneNumber: text("phone_number").notNull(),
   content: text("content").notNull(),

@@ -20,6 +20,8 @@ export async function POST(req: NextRequest, context: { params: { id: string } }
 
   // Send SMS
   const smsResponse = await sendSMS(contact.phoneNumber, content);
+  console.log('📱 SMS Response:', smsResponse);
+  
   if (smsResponse.status === "failed") {
     return NextResponse.json({ error: smsResponse.errorMessage || "Failed to send SMS." }, { status: 500 });
   }
@@ -29,7 +31,7 @@ export async function POST(req: NextRequest, context: { params: { id: string } }
     contactId: contact.id,
     phoneNumber: contact.phoneNumber,
     content,
-    status: smsResponse.status === "sent" ? "sent" : "failed",
+    status: smsResponse.sid ? "sent" : "failed", // If we got a SID, consider it sent
     sentAt: new Date(),
     createdAt: new Date(),
     campaignId: null,

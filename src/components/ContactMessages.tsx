@@ -21,7 +21,7 @@ import {
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { formatPhoneNumber, formatDateTime } from "@/lib/utils";
-import type { Contact } from "@shared/schema";
+import type { Contact } from "@/shared/schema";
 import { motion, AnimatePresence } from "framer-motion";
 
 interface Message {
